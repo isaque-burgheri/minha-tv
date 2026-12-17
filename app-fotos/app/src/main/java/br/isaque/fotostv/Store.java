@@ -22,7 +22,7 @@ import java.util.List;
  * names are kept here, newest first. Only files in this list are ever read or deleted.
  *
  * One photo can be pinned. The launcher shows whatever is in its folder, so the others then wait in this app's own
- * files until they are unpinned; a new photo unpins too, or nobody would see it.
+ * files until they are unpinned. A new photo is pinned at once: the last one added is the wallpaper.
  */
 final class Store {
     static final int[] LIMITS = {10, 20, 50};
@@ -75,7 +75,6 @@ final class Store {
         if (!"image/jpeg".equals(o.outMimeType) || o.outWidth <= 0 || o.outWidth > 1920 || o.outHeight > 1080) {
             throw new IOException("Essa foto não pôde ser lida.");
         }
-        unpin();
         List<String> names = names();
         // Counts down, so the launcher's filename order shows the newest photo first.
         long key = 9_999_999_999_999L - System.currentTimeMillis();
@@ -91,6 +90,7 @@ final class Store {
             delete(name);
             throw new IOException("A TV não conseguiu guardar a foto.", e);
         }
+        pin(name);
         trim(names);
     }
 
@@ -124,12 +124,13 @@ final class Store {
         return prefs.getString("pinned", "");
     }
 
+    /** Leaves this photo alone in the launcher's folder. */
     synchronized void pin(String name) throws IOException {
-        if (name.equals(pinned()) || !names().contains(name)) return;
-        unpin();
+        if (!names().contains(name)) return;
+        show(name);
         prefs.edit().putString("pinned", name).commit();
         for (String other : names()) {
-            if (other.equals(name)) continue;
+            if (other.equals(name) || waiting(other).isFile()) continue;
             // Written under another name first: a half copy never takes the photo's place.
             File part = new File(context.getFilesDir(), "copia");
             try (InputStream in = open(other); OutputStream out = new FileOutputStream(part)) {
@@ -141,18 +142,21 @@ final class Store {
         }
     }
 
+    /** Moves a waiting photo back to the launcher's folder. */
+    private void show(String name) throws IOException {
+        File waiting = waiting(name);
+        if (!waiting.isFile()) return;
+        try (InputStream in = new FileInputStream(waiting);
+             OutputStream out = context.getContentResolver().openOutputStream(uri(name), "w")) {
+            if (out == null) throw new IOException("no launcher");
+            out.write(PhotoServer.all(in));
+        }
+        waiting.delete();
+    }
+
     synchronized void unpin() throws IOException {
         if (pinned().isEmpty()) return;
-        for (String name : names()) {
-            File waiting = waiting(name);
-            if (!waiting.isFile()) continue;
-            try (InputStream in = new FileInputStream(waiting);
-                 OutputStream out = context.getContentResolver().openOutputStream(uri(name), "w")) {
-                if (out == null) throw new IOException("no launcher");
-                out.write(PhotoServer.all(in));
-            }
-            waiting.delete();
-        }
+        for (String name : names()) show(name);
         prefs.edit().remove("pinned").commit();
     }
 

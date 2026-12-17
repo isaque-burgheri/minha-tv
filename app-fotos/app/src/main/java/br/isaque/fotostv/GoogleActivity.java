@@ -81,7 +81,7 @@ public class GoogleActivity extends Activity {
     private String nav = "";
     private TextView hint;
     private float x, y;
-    private boolean held, changed, saving, wantsCursor, opening;
+    private boolean held, changed, saving, wantsCursor, opening, resumed;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -240,12 +240,14 @@ public class GoogleActivity extends Activity {
     protected void onResume() {
         super.onResume();
         opening = false;
-        changed |= Store.dirty;
+        resumed = true;
+        if (Store.dirty) MainActivity.refreshHome(this);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         CookieManager.getInstance().flush();
     }
 
@@ -388,7 +390,7 @@ public class GoogleActivity extends Activity {
             try {
                 store.add(compose(download(sized(from), agent)));
                 ok = true;
-                outcome = "Pronto! A foto está na TV. Escolha outra, ou aperte Voltar para ver.";
+                outcome = "Pronto! Esta foto já é o wallpaper. Aperte Home para ver, ou escolha outra.";
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w("FotosTV", "save failed: " + e.getMessage());
                 outcome = "Essa foto não deu certo. Tente outra.";
@@ -397,8 +399,10 @@ public class GoogleActivity extends Activity {
             String text = outcome;
             runOnUiThread(() -> {
                 saving = false;
-                changed |= added;
                 hint.setText(text);
+                if (!added) return;
+                Store.dirty = true;
+                if (resumed) MainActivity.refreshHome(this);
             });
         });
     }
@@ -502,11 +506,11 @@ public class GoogleActivity extends Activity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (changed && !opening) leave();
+        if (Store.dirty && !opening) leave();
     }
 
     private void leave() {
-        if (changed) {
+        if (changed || Store.dirty) {
             changed = false;
             MainActivity.freshHome(this);
         }

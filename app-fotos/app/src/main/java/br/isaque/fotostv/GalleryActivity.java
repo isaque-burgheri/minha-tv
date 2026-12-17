@@ -35,6 +35,7 @@ public class GalleryActivity extends Activity {
     private final Adapter adapter = new Adapter();
     private List<String> names = new ArrayList<>();
     private String pinned = "";
+    private boolean resumed;
     private Store store;
     private TextView title;
     private Button limit, rotate;
@@ -124,6 +125,7 @@ public class GalleryActivity extends Activity {
                 if (isDestroyed()) return;
                 Store.dirty = true;
                 show();
+                if (resumed) MainActivity.refreshHome(this);
                 if (text != null) title.setText(text);
                 if (names.isEmpty()) limit.requestFocus();
                 else grid.requestFocus();
@@ -168,6 +170,19 @@ public class GalleryActivity extends Activity {
             MainActivity.freshHome(this);
             finish();
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (Store.dirty) MainActivity.refreshHome(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
     }
 
     @Override

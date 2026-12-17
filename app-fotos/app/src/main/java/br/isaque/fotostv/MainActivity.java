@@ -193,6 +193,27 @@ public class MainActivity extends Activity implements PhotoServer.Listener {
         }
     }
 
+    /**
+     * The same while this app stays in front. Leaving with the remote's Home button is too late: Android refuses an
+     * app's activity starts right after that press (app switches are off), and Home kept the old photo. So Home is
+     * cleared right after the change, under this screen, and is built anew when it is next seen.
+     */
+    static void refreshHome(Activity from) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .setClassName("com.gathin.tvhome", "com.gathin.tvhome.MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        Intent back = new Intent(from, from.getClass())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        try {
+            from.startActivities(new Intent[]{home, back});
+            Store.dirty = false;
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            // stays dirty: tried again on the way out
+        }
+    }
+
     /** Ten minutes without a request and the screen, with its server, closes by itself. */
     @Override
     public void onRequest() {
@@ -216,12 +237,15 @@ public class MainActivity extends Activity implements PhotoServer.Listener {
         Bitmap shown = newest;
         handler.post(() -> {
             changed = true;
+            Store.dirty = true;
+            // Only in front: the server is closed as soon as this screen is hidden.
+            if (server != null) refreshHome(this);
             button.setText("Ver na tela inicial");
             if (!added) return;
             received++;
             preview.setImageBitmap(shown);
             title.setText(received == 1 ? "Chegou 1 foto!" : "Chegaram " + received + " fotos!");
-            steps.setText("Aperte OK no controle para ver na tela inicial.");
+            steps.setText("A última já é o wallpaper. Aperte OK no controle para ver.");
         });
     }
 

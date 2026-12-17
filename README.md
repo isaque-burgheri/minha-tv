@@ -37,7 +37,7 @@ Para voltar a TV ao que era, use `desfazer.ps1 -Tv <ip>` no mesmo PC da instala�
 | Segurar OK no ícone | Menu com "Mover" | `tile_menu` |
 | Botões do controle | Netflix, YouTube, Prime Video e Globoplay | `app_keys` |
 | Volume | Continua subindo ao segurar o botão | `consume_volume_keys` |
-| Wallpaper | Troca a cada 30 minutos, da foto mais nova para a mais antiga | `wallpaper_rotation_minutes` |
+| Wallpaper | A última foto baixada. Com "Voltar a trocar as fotos", na galeria, muda a cada 30 minutos | `wallpaper_rotation_minutes` |
 | Protetor de tela | Relógio do launcher | `instalar.ps1` |
 | Anúncios | DNS privado do AdGuard | `-SemDns` desliga |
 | Fotos na TV | App próprio: fotos do celular ou do Google Fotos viram wallpaper | `app-fotos/` |
