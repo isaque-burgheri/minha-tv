@@ -1,0 +1,49 @@
+# TCL Smart TV Pro, aparelho G09, Android 12 (Google TV), firmware STT2.230203.001.AS24
+# Lista lida da TV em 17/12/2026. Tudo é DESLIGADO, nunca desinstalado; desfazer.ps1 religa.
+# Para manter um item ligado, ponha # na frente da linha.
+# A tela inicial do Google (com.google.android.apps.tv.launcherx) não fica aqui:
+# o instalador só a desliga depois que a nova tela inicial abre.
+
+# Coleta de dados e diagnóstico
+com.tcl.ttvs
+com.tcl.logkit
+com.tcl.interactive
+com.google.android.feedback
+com.google.android.partnersetup
+com.mirakulo.astrotv.service              # Ginga (apps interativos da TV aberta)
+
+# Conteúdo, propaganda e mensagens da TCL
+com.tcl.channelplus
+com.tcl.waterfall.overseas
+com.tcl.tv.tclhome_passive
+com.tcl.partnercustomizer
+com.tcl.messagebox
+android.autoinstalls.config.google.gtvpai
+com.tcl.smartlink.core
+com.tcl.magiconnectfree
+
+# Serviços de fundo
+com.tcl.guard
+com.tcl.smartalexa
+com.tcl.usercenter
+com.tcl.dashboard                         # o projeto original recomenda manter; nesta TV está desligado
+com.tcl.exhibit
+com.tcl.esticker
+com.tcl.hotelmenu
+
+# Apps de fábrica
+com.tcl.ocean.instructions
+com.tcl.repairguide
+com.tcl.gamebar
+com.tcl.hearaid
+com.google.android.youtube.tvmusic
+com.google.android.apps.tv.dreamx         # protetor de tela do Google; o relógio do launcher entra no lugar
+
+# Android
+com.android.printspooler
+com.android.providers.calendar
+com.google.android.syncadapters.calendar
+com.google.android.onetimeinitializer
+
+# Assistente de configuração: disputa a tela inicial com o launcher novo
+com.google.android.tungsten.setupwraith

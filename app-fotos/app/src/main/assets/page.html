@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fotos na TV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:24px 18px 48px;font:20px/1.4 system-ui,sans-serif;background:#10151c;color:#fff}
+h1{font-size:30px;margin:0 0 20px}
+#pick{display:block;width:100%;padding:30px 16px;border-radius:20px;background:#1f8a70;font-size:28px;font-weight:700;text-align:center;cursor:pointer}
+#pick.busy{background:#3b4654;pointer-events:none}
+#file{position:absolute;opacity:0;width:1px;height:1px}
+#file:focus-visible+#pick{outline:4px solid #ffc93c}
+#msg{min-height:64px;margin:18px 0;font-size:22px}
+#msg.bad{color:#ffb4a8}
+h2{font-size:22px;margin:24px 0 12px}
+#photos{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#photos img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;display:block;background:#222b36}
+#photos button{width:100%;margin-top:6px;padding:12px;border:0;border-radius:12px;background:#2a3441;color:#fff;font-size:18px}
+.lim{display:block;margin-top:32px;font-size:17px;color:#b7c1ce}
+select{font-size:18px;padding:8px;border-radius:8px;margin:0 4px}
+</style></head><body>
+<h1>Fotos na TV</h1>
+<input id="file" type="file" accept="image/*" multiple><label id="pick" for="file">Escolher fotos</label>
+<div id="msg" role="status"></div>
+<div id="have" hidden><h2>Fotos que estão na TV</h2><div id="photos"></div></div>
+<label class="lim">Guardar no máximo <select id="limit"><option>10</option><option selected>20</option><option>50</option></select> fotos. As mais antigas saem sozinhas.</label>
+<script>
+const $ = id => document.getElementById(id), W = 1280, H = 720;
+const OFF = 'A TV não respondeu. Abra o app Fotos na TV e aponte a câmera para o código de novo.';
+const say = (text, bad) => { $('msg').textContent = text; $('msg').className = bad ? 'bad' : ''; };
+
+async function call(path, post, body) {
+  let r;
+  try { r = await fetch(path, post ? {method: 'POST', body} : {}); } catch (e) { throw Error(OFF); }
+  if (!r.ok) throw Error(await r.text() || OFF);
+  return r.json();
+}
+
+function show(state) {
+  $('limit').value = state.limit;
+  $('have').hidden = !state.names.length;
+  $('photos').replaceChildren(...state.names.map(name => {
+    const box = document.createElement('div'), img = new Image(), button = document.createElement('button');
+    img.loading = 'lazy'; img.alt = ''; img.src = 'img/' + name;
+    button.textContent = 'Tirar da TV';
+    button.onclick = async () => {
+      if (!confirm('Tirar esta foto da TV? Ela continua no seu celular.')) return;
+      try { show(await call('delete/' + name, true)); } catch (e) { say(e.message, true); }
+    };
+    box.append(img, button);
+    return box;
+  }));
+}
+
+function load(file) {
+  return new Promise((ok, no) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { ok(img); setTimeout(() => URL.revokeObjectURL(url), 30000); };
+    img.onerror = () => { URL.revokeObjectURL(url); no(Error('unreadable')); };
+    img.src = url;
+  });
+}
+
+function cover(ctx, img, w, h) {
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const a = img.naturalWidth * s, b = img.naturalHeight * s;
+  ctx.drawImage(img, (w - a) / 2, (h - b) * .35, a, b);   // faces are usually above the middle
+}
+
+async function shrink(file) {
+  const img = await load(file), c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  if (img.naturalWidth / img.naturalHeight >= 1.2) {
+    cover(x, img, W, H);
+  } else {   // an upright photo: whole, on the right, over a soft blur of itself
+    const tiny = document.createElement('canvas');
+    tiny.width = 32; tiny.height = 18;
+    cover(tiny.getContext('2d'), img, 32, 18);
+    x.drawImage(tiny, 0, 0, W, H);
+    x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(0, 0, W, H);
+    const w = H * img.naturalWidth / img.naturalHeight;
+    x.drawImage(img, W - w - 40, 0, w, H);
+  }
+  // A little darker, so the clock and the icons stay readable.
+  x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W * .6, 0);
+  g.addColorStop(0, 'rgba(0,0,0,.45)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85));
+  if (!blob) throw Error('unreadable');
+  return blob;
+}
+
+$('file').onchange = async e => {
+  const all = [...e.target.files];
+  e.target.value = '';
+  if (!all.length) return;
+  const files = all.slice(0, +$('limit').value);
+  let ok = 0, bad = 0;
+  $('pick').classList.add('busy');
+  try {
+    for (const file of files) {
+      say('Enviando ' + (ok + bad + 1) + ' de ' + files.length + '…');
+      let blob;
+      try { blob = await shrink(file); } catch (_) { bad++; continue; }
+      show(await call('upload', true, blob));
+      ok++;
+    }
+    const text = [];
+    if (ok) text.push(ok === 1 ? 'Pronto! 1 foto foi para a TV.' : 'Pronto! ' + ok + ' fotos foram para a TV.', 'Aperte OK no controle.');
+    if (bad) text.push(bad === 1 ? '1 foto não abriu.' : bad + ' fotos não abriram.');
+    if (all.length > files.length) text.push('Só cabem ' + files.length + ' por vez.');
+    say(text.join(' '), !ok);
+  } catch (err) { say(err.message, true); }
+  $('pick').classList.remove('busy');
+};
+
+const refresh = () => call('list').then(show).catch(e => say(e.message, true));
+$('limit').onchange = async e => {
+  const n = +e.target.value, extra = $('photos').children.length - n;
+  if (extra > 0 && !confirm('Isso tira da TV as ' + extra + ' fotos mais antigas. Continuar?')) return refresh();
+  try { show(await call('limit/' + n, true)); } catch (err) { say(err.message, true); }
+};
+refresh();
+</script></body></html>

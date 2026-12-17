@@ -1,0 +1,22 @@
+{
+    "columns": 6,
+    "dock_apps": [
+        "com.netflix.ninja",
+        "com.wbd.stream",
+        "com.crunchyroll.crunchyroid",
+        "br.com.saimo.tv",
+        "com.google.android.youtube.tv",
+        "br.isaque.fotostv"
+    ],
+    "wallpaper_rotation_minutes": 30,
+    "wallpaper_order": "sequential",
+    "tile_menu": true,
+    "key_filter": true,
+    "consume_volume_keys": true,
+    "app_keys": [
+        "4062:com.netflix.ninja",
+        "4065:com.google.android.youtube.tv",
+        "4099:com.amazon.amazonvideo.livingroom",
+        "4097:com.globo.globotv"
+    ]
+}

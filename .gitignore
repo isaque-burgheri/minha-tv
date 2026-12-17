@@ -1,0 +1,11 @@
+tools/venv/
+tools/adbkey/
+__pycache__/
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore
+# dados de cada TV (podem ter informação pessoal)
+backup/
+shots/
