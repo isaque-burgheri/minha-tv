@@ -34,7 +34,7 @@ import java.util.Locale;
 /**
  * photos.google.com for the remote: arrows jump from photo to photo (assets/nav.js), OK opens one over the whole screen,
  * left and right go through them there and Back returns to the grid. The app draws the photos itself (PhotoView), in the
- * order of the grid that stays loaded below; only videos open on Google's own page. The sign-in
+ * order of the grid that stays loaded below; so it does the videos, and opens Google's own page only for one it cannot play. The sign-in
  * pages get a cursor instead. The page says honestly that it is a WebView; if Google refuses the sign-in there, it stays refused.
  */
 public class MainActivity extends Activity {
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
     private TextView hint;
     private float x, y;
     private boolean held, wantsCursor, busy, isVideo;
-    private int queued, stepping, starting, resume;
+    private int queued, stepping, starting, resume, resting;
     private boolean watching;
     private PhotoView photo;
 
@@ -221,12 +221,20 @@ public class MainActivity extends Activity {
     }
 
     private void jump(int dx, int dy) {
+        int now = ++resting;
         web.evaluateJavascript(nav + ";__tv.go(" + dx + "," + dy + ")+' '+__tv.count()", result -> {
             Log.d("MinhasFotos", "go " + dx + "," + dy + " -> " + result);
             if (result == null) return;
             if (result.startsWith("\"menu")) bar.getChildAt(0).requestFocus();
             else if (result.startsWith("\"none")) hint.setText("Carregando… Se não aparecer, aperte Voltar.");
             else hint.setText(result.startsWith("\"link") ? "OK: abrir" : HINT_TILES);
+            // Resting on a video: have its beginning ready for OK.
+            web.postDelayed(() -> {
+                if (now == resting && !photo.open() && tiles()) web.evaluateJavascript(nav + ";[__tv.film()]", found -> {
+                    String film = address(found);
+                    if (now == resting && !photo.open() && !film.isEmpty()) photo.ahead(film);
+                });
+            }, 350);
         });
     }
 
@@ -239,7 +247,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        web.onPause();   // a video stops with the screen
+        photo.stopVideo();
+        photo.ahead("");   // a video stops with the screen
+        web.onPause();
         CookieManager.getInstance().flush();
     }
 
@@ -321,8 +331,8 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
                 if (down && event.getRepeatCount() == 0) held = true;
                 if (!down && held && isVideo) {
-                    photo.close();
-                    web.evaluateJavascript(nav + ";__tv.ok()", null);
+                    if (photo.filming()) photo.toggle();
+                    else photo.play(this::onGoogle);
                 }
                 if (!down) held = false;
                 return true;
@@ -360,13 +370,14 @@ public class MainActivity extends Activity {
     private void step(int d, int tries, int turn) {
         web.evaluateJavascript(nav + ";__tv.step(" + d + ")", result -> {
             if (turn != stepping || isDestroyed()) return;   // closed meanwhile
-            String state = "", address = "";
+            String state = "", address = "", coming = "";
             List<String> ahead = new ArrayList<>();
             try {
                 JSONArray r = new JSONArray(result);
                 state = r.optString(0);
                 address = r.optString(1);
                 isVideo = r.optBoolean(2);
+                coming = google(Uri.parse(r.optString(4))) ? r.optString(4) : "";
                 JSONArray more = r.optJSONArray(3);
                 for (int i = 0; more != null && i < more.length(); i++) {
                     if (google(Uri.parse(more.getString(i)))) ahead.add(more.getString(i));
@@ -381,8 +392,15 @@ public class MainActivity extends Activity {
             busy = false;
             Log.d("MinhasFotos", "step " + d + " -> " + state + " tries " + tries + " ahead " + ahead.size() + " video " + isVideo);
             if (state.equals("ok") && google(Uri.parse(address))) {
-                photo.show(address, ahead, d, isVideo ? "OK: ver o vídeo"
-                        : d == 0 ? "Esquerda e direita: trocar    Voltar: fechar" : "");
+                photo.show(address, ahead, d, isVideo ? "" : d == 0 ? "Esquerda e direita: trocar    Voltar: fechar" : "");
+                String film = isVideo ? address : coming;
+                web.postDelayed(() -> {
+                    if (turn == stepping && photo.open()) photo.ahead(film);
+                }, isVideo ? 0 : 300);
+                // Plays by itself, unless it is only passed by on the way to another photo.
+                if (isVideo) web.postDelayed(() -> {
+                    if (turn == stepping && photo.open() && !photo.filming()) photo.play(this::onGoogle);
+                }, d == 0 ? 0 : 500);
             } else if (photo.open()) {
                 photo.note(d < 0 ? "Esta é a primeira" : "Não há mais fotos", true);
             }
@@ -390,6 +408,13 @@ public class MainActivity extends Activity {
             queued = 0;
             if (next != 0 && photo.open()) step(next);
         });
+    }
+
+    /** A video the app cannot play itself: on Google's page, slower but with Google's own player. */
+    private void onGoogle() {
+        Log.d("MinhasFotos", "video on Google's page");
+        photo.close();
+        web.evaluateJavascript(nav + ";__tv.ok()", null);
     }
 
     /** A video is on Google's own page. An arrow goes back to the grid below and on from there in the app's viewer. */

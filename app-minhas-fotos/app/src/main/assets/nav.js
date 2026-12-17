@@ -128,7 +128,7 @@ window.__tv || (window.__tv = (function () {
   function video(a) {
     return /^\s*v[ií]deo/i.test(a.getAttribute('aria-label') || '') || /\b\d+:\d\d\b/.test(a.textContent);
   }
-  // Moves the selection d photos on: ["ok", picture, is it a video, [pictures to fetch ahead]] | ["wait"] | ["end"] | ["lost"].
+  // Moves the selection d photos on: ["ok", picture, is it a video, [pictures to fetch ahead], the nearest video's picture among them] | ["wait"] | ["end"] | ["lost"].
   function step(d) {
     var l = strip(), i = -1;
     l.forEach(function (a, n) { if (id(a.href) === id(href)) i = n; });
@@ -140,14 +140,15 @@ window.__tv || (window.__tv = (function () {
       return [s.scrollTop === before ? 'end' : 'wait'];
     }
     if (!picture(a)) { a.scrollIntoView({block: 'center'}); return ['wait']; }
-    var ahead = [];
+    var ahead = [], film = '';
     (d < 0 ? [-1, -2, 1] : [1, 2, -1]).forEach(function (n) {
       var p = l[i + d + n] && picture(l[i + d + n]);
       if (p) ahead.push(p);
+      if (p && !film && video(l[i + d + n])) film = p;
     });
     select(a);
     a.scrollIntoView({block: 'center'});
-    return ['ok', picture(a), video(a), ahead];
+    return ['ok', picture(a), video(a), ahead, film];
   }
   // Videos play in a frame from YouTube, which takes these messages from the page around it (its iframe API).
   var told = null, state = -1;
@@ -201,10 +202,15 @@ window.__tv || (window.__tv = (function () {
       var f = film();
       if (f) command(f, state === 1 || state === 3 ? 'pauseVideo' : 'playVideo');
     },
-    // What OK does here: "photo" for the app to show, else the tile's own click (albums, videos).
+    // What OK does here: "photo" for the app to show (videos too), else the tile's own click (albums).
     kind: function () {
       var a = current(tiles());
-      return !a ? 'none' : isPhoto(a) && !video(a) ? 'photo' : 'click';
+      return !a ? 'none' : isPhoto(a) ? 'photo' : 'click';
+    },
+    // The picture of the selected tile when it is a video, else "".
+    film: function () {
+      var a = !viewing() && current(tiles());
+      return a && isPhoto(a) && video(a) ? picture(a) : '';
     },
     count: function () { return tiles().length; }
   };

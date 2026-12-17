@@ -3,14 +3,20 @@ package br.isaque.minhasfotos;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.SurfaceTexture;
+import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.Surface;
+import android.view.TextureView;
 import android.webkit.CookieManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -26,10 +32,13 @@ import java.util.concurrent.Executors;
 /**
  * One photo over the whole screen, drawn by the app: Google's own viewer is a heavy page that takes over a second to
  * close and keeps its buttons on the picture. The neighbours are fetched ahead, so an arrow shows the next one at once;
- * when it is not there yet a small copy stands in for it.
+ * when it is not there yet a small copy stands in for it. A video plays here too, straight from the file Google has
+ * for it: its page would first load a whole YouTube player.
  */
 final class PhotoView extends FrameLayout {
     private static final int KEEP = 5;
+    /** Not 0: a view that is not drawn takes no frames either. */
+    private static final float HIDDEN = .01f;
     private static final String FULL = "=w1920-h1080-no", SMALL = "=w480-h270-no";
 
     private final String agent;
@@ -50,12 +59,50 @@ final class PhotoView extends FrameLayout {
     private String shown = "";
     private int direction;
     private boolean drawn;
+    /** Under the pictures: the video's own picture covers it until the first frame is there. */
+    private final TextureView screen;
+    private Surface surface;
+    private MediaPlayer player;
+    /** The video playing, or the next one, of which the beginning is fetched ahead. */
+    private VideoFile file;
+    /** Goes up with every video started or stopped, so that a late answer for an old one is dropped. */
+    private int film;
+    private long asked;
+    private boolean filming, moving, late;
+    private Runnable failed;
 
     PhotoView(Context context, String agent) {
         super(context);
         this.agent = agent;
         setBackgroundColor(0xFF000000);
         setVisibility(GONE);
+        File[] left = new File(context.getCacheDir(), "videos").listFiles();
+        if (left != null) for (File old : left) old.delete();
+        screen = new TextureView(context);
+        screen.setAlpha(HIDDEN);
+        screen.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
+                surface = new Surface(texture);
+                if (player != null) player.setSurface(surface);
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int w, int h) {
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+                if (player != null) player.setSurface(null);
+                surface = null;
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+            }
+        });
+        addView(screen, new LayoutParams(-1, -1, Gravity.CENTER));
         back = layer();
         front = layer();
         note = new TextView(context);
@@ -82,11 +129,12 @@ final class PhotoView extends FrameLayout {
 
     /** direction: -1 or 1 for the side it comes from, 0 when it opens. */
     void show(String address, List<String> neighbours, int direction, String text) {
+        stopVideo();
         shown = address;
         this.direction = direction;
         drawn = false;
         setVisibility(VISIBLE);
-        note(text, !text.startsWith("OK"));
+        note(text, true);
         Set<String> all = new HashSet<>(neighbours);
         all.add(address);
         wanted = all;
@@ -115,6 +163,8 @@ final class PhotoView extends FrameLayout {
     }
 
     void close() {
+        stopVideo();
+        ahead("");
         shown = "";
         wanted = new HashSet<>();
         setVisibility(GONE);
@@ -127,6 +177,146 @@ final class PhotoView extends FrameLayout {
         close();
         worker.shutdownNow();
         small.shutdownNow();
+    }
+
+    /** Plays the video shown now; failed runs when none of its files plays here. */
+    void play(Runnable failed) {
+        stopVideo();
+        this.failed = failed;
+        filming = true;
+        setKeepScreenOn(true);
+        asked = SystemClock.uptimeMillis();
+        if (file == null || !file.photo.equals(shown)) file = fetched(shown, 0);
+        play(file, film);
+        watch(film);
+    }
+
+    private void play(VideoFile from, int turn) {
+        from.play(() -> post(() -> {
+            if (turn != film) return;
+            if (from.failed()) {
+                giveUp();
+                return;
+            }
+            player = new MediaPlayer();
+            player.setOnPreparedListener(p -> p.start());
+            player.setOnVideoSizeChangedListener((p, w, h) -> fit(w, h));
+            player.setOnInfoListener((p, what, extra) -> {
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && turn == film) {
+                    Log.d("MinhasFotos", "video " + VideoFile.SIZES[from.size()] + " " + p.getVideoWidth() + "x" + p.getVideoHeight()
+                            + " plays after " + (SystemClock.uptimeMillis() - asked) + " ms");
+                    moving = true;
+                    screen.setAlpha(1f);
+                    front.animate().cancel();
+                    front.setTranslationX(0);
+                    front.setAlpha(0f);
+                    back.setAlpha(0f);
+                    note("", true);
+                }
+                return true;
+            });
+            player.setOnCompletionListener(p -> {
+                Log.d("MinhasFotos", "video ended");
+                if (turn == film) note("OK: ver de novo", false);
+            });
+            player.setOnErrorListener((p, what, extra) -> {
+                Log.d("MinhasFotos", "video error " + what + " " + extra);
+                if (turn == film) next(from, turn);
+                return true;
+            });
+            try {
+                if (surface != null) player.setSurface(surface);
+                player.setDataSource(from);
+                player.prepareAsync();
+            } catch (RuntimeException e) {
+                next(from, turn);
+            }
+        }));
+    }
+
+    /** The file of the next size, after one that does not play here. */
+    private void next(VideoFile bad, int turn) {
+        release();
+        bad.close();
+        file = fetched(shown, bad.bad());   // with none left it fails, and that gives up
+        play(file, turn);
+    }
+
+    private void giveUp() {
+        Runnable then = failed;
+        stopVideo();
+        if (then != null) then.run();
+    }
+
+    private VideoFile fetched(String address, int bad) {
+        return new VideoFile(new File(getContext().getCacheDir(), "videos"), address, agent, bad);
+    }
+
+    /** Says so when the network keeps the video waiting. */
+    private void watch(int turn) {
+        if (turn != film) return;
+        boolean now = moving ? file.late() : SystemClock.uptimeMillis() - asked > 700;
+        if (now != late) {
+            late = now;
+            note(now ? "Carregando o vídeo…" : "", false);
+            if (now && moving) Log.d("MinhasFotos", "video waits for the network");
+        }
+        postDelayed(() -> watch(turn), 300);
+    }
+
+    private void fit(int w, int h) {
+        if (w <= 0 || h <= 0 || getWidth() == 0) return;
+        float scale = Math.min((float) getWidth() / w, (float) getHeight() / h);
+        LayoutParams p = (LayoutParams) screen.getLayoutParams();
+        p.width = Math.round(w * scale);
+        p.height = Math.round(h * scale);
+        screen.setLayoutParams(p);
+    }
+
+    boolean filming() {
+        return filming;
+    }
+
+    /** OK on a video: pause or go on, from the beginning once it ended. */
+    void toggle() {
+        if (player == null || !moving) return;
+        if (player.isPlaying()) {
+            player.pause();
+            note("Pausado    OK: continuar", false);
+        } else {
+            player.start();
+            note("", true);
+        }
+    }
+
+    /** Back to the video's picture. */
+    void stopVideo() {
+        film++;
+        failed = null;
+        if (!filming) return;
+        filming = moving = late = false;
+        setKeepScreenOn(false);
+        release();
+        if (file != null) file.close();
+        file = null;
+        screen.setAlpha(HIDDEN);
+        front.setAlpha(1f);
+        note("OK: ver o vídeo", false);
+    }
+
+    private void release() {
+        if (player == null) return;
+        MediaPlayer old = player;
+        player = null;
+        if (file != null) file.close();   // lets go of a player that waits for data
+        old.release();
+    }
+
+    /** Fetches the beginning of the video shown, or of the next one while a photo is looked at. */
+    void ahead(String address) {
+        if (filming || file != null && file.photo.equals(address)) return;
+        if (file != null) file.close();
+        file = address.isEmpty() ? null : fetched(address, 0);
     }
 
     private void load(String address) {
@@ -189,7 +379,7 @@ final class PhotoView extends FrameLayout {
     }
 
     /** Google's picture addresses end in "=w400-h300-no"; ask for the size needed. */
-    private static String sized(String address, String size) {
+    static String sized(String address, String size) {
         int query = address.indexOf('?');
         String path = query < 0 ? address : address.substring(0, query);
         int at = path.lastIndexOf('=');
