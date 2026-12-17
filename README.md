@@ -21,7 +21,8 @@ Troque o IP pelo da sua TV e aceite o aviso de depuração que aparece nela.
 **No fim**
 1. Instale os apps da lista abaixo pela Play Store.
 2. Abra **Fotos na TV** e escolha as fotos, pelo celular ou pelo Google Fotos.
-3. Desligue a depuração USB e reinicie a TV.
+3. Abra **Minhas Fotos** e entre na sua conta do Google. O login é separado do Fotos na TV.
+4. Desligue a depuração USB e reinicie a TV.
 
 Para só comparar uma TV com este pacote, sem mudar nada, acrescente `-Conferir`.
 Para voltar a TV ao que era, use `desfazer.ps1 -Tv <ip>` no mesmo PC da instalação.
@@ -41,6 +42,7 @@ Para voltar a TV ao que era, use `desfazer.ps1 -Tv <ip>` no mesmo PC da instala�
 | Protetor de tela | Relógio do launcher | `instalar.ps1` |
 | Anúncios | DNS privado do AdGuard | `-SemDns` desliga |
 | Fotos na TV | App próprio: fotos do celular ou do Google Fotos viram wallpaper | `app-fotos/` |
+| Minhas Fotos | App próprio: o Google Fotos na TV, com as fotos em tela cheia | `app-minhas-fotos/` |
 | Cantinho Bíblico | App próprio, versão 0.5 | `apks/` (só o instalador, sem o código) |
 
 ## O que é feito à mão
@@ -64,7 +66,7 @@ Para voltar a TV ao que era, use `desfazer.ps1 -Tv <ip>` no mesmo PC da instala�
 
 ## Mudar e recompilar
 
-`app-fotos/` e `launcher/` são projetos Android (JDK 17 e SDK 34). Em cada pasta, rode
+`app-fotos/`, `app-minhas-fotos/` e `launcher/` são projetos Android (JDK 17 e SDK 34). Em cada pasta, rode
 `.\gradlew.bat assembleRelease` e copie o APK para `apks/`. Os APKs daqui foram assinados com a chave de
 depuração do PC original. Compilando em outro PC, a TV só aceita depois de desinstalar a versão anterior.
 

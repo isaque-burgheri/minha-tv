@@ -1,4 +1,4 @@
-﻿# Deixa uma TV igual à de casa: limpeza, launcher, configurações e os apps Fotos na TV e Cantinho Bíblico.
+﻿# Deixa uma TV igual à de casa: limpeza, launcher, configurações e os apps Fotos na TV, Minhas Fotos e Cantinho Bíblico.
 #
 # Uso: .\instalar.ps1 -Tv 192.168.1.50              instala tudo
 #      .\instalar.ps1 -Tv 192.168.1.50 -Conferir    só compara a TV com este pacote; não muda nada
@@ -28,6 +28,7 @@ $pastaTv = "/sdcard/Android/data/$launcher/files"
 $apks = [ordered]@{
     $launcher             = Join-Path $raiz 'apks\launcher-3.4.apk'
     $fotos                = Join-Path $raiz 'apks\fotos-na-tv.apk'
+    'br.isaque.minhasfotos' = Join-Path $raiz 'apks\minhas-fotos.apk'
     'br.isaque.cantinho'  = Join-Path $raiz 'apks\cantinho-biblico.apk'
 }
 
@@ -168,8 +169,8 @@ else {
     }
 }
 
-Write-Host '5/6 Apps Fotos na TV e Cantinho Bíblico...'
-foreach ($p in @($fotos, 'br.isaque.cantinho')) {
+Write-Host '5/6 Apps Fotos na TV, Minhas Fotos e Cantinho Bíblico...'
+foreach ($p in @($fotos, 'br.isaque.minhasfotos', 'br.isaque.cantinho')) {
     if (Test-ApkIgual $p) { continue }
     & $py -I $tvPy --push $apks[$p] /data/local/tmp/app.apk
     if ($LASTEXITCODE -ne 0) { throw "Não deu para enviar $p." }
